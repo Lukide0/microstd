@@ -4,6 +4,7 @@
 #include "microstd/time/timer/avr/clock_source.h"
 #include "microstd/time/timer/avr/timer.h"
 #include "microstd/time/unit.h"
+#include "microstd/types/conditional.h"
 
 namespace microstd::time::avr {
 
@@ -68,45 +69,22 @@ template <is_avr_timer Timer> struct AVRTimerCTC {
     static void reset() { Timer::set_value(0); }
 };
 
-namespace __detail {
-    template <clock_source Source, time_unit Unit, is_avr_timer Timer> consteval bool valid_count_to() {
+template <is_avr_timer Timer, time_unit Unit> struct clock_source_for {
+
+    template <clock_source Source> static consteval bool valid_count_to() {
         constexpr uint64_t time = count_to<Source, Unit>();
         return time > 0 && time <= Timer::max;
     }
-}
 
-template <is_avr_timer Timer, time_unit Unit> struct clock_source_for {
-    using type = void;
-};
+    template <clock_source Source, typename F> using cond = types::conditional_t<valid_count_to<Source>(), Source, F>;
 
-template <is_avr_timer Timer, time_unit Unit>
-    requires(__detail::valid_count_to<ClockSourceNoPrescalling, Unit, Timer>())
-struct clock_source_for<Timer, Unit> {
-    using type = ClockSourceNoPrescalling;
-};
-
-template <is_avr_timer Timer, time_unit Unit>
-    requires(__detail::valid_count_to<ClockSource8, Unit, Timer>())
-struct clock_source_for<Timer, Unit> {
-    using type = ClockSource8;
-};
-
-template <is_avr_timer Timer, time_unit Unit>
-    requires(__detail::valid_count_to<ClockSource64, Unit, Timer>())
-struct clock_source_for<Timer, Unit> {
-    using type = ClockSource64;
-};
-
-template <is_avr_timer Timer, time_unit Unit>
-    requires(__detail::valid_count_to<ClockSource256, Unit, Timer>())
-struct clock_source_for<Timer, Unit> {
-    using type = ClockSource256;
-};
-
-template <is_avr_timer Timer, time_unit Unit>
-    requires(__detail::valid_count_to<ClockSource1024, Unit, Timer>())
-struct clock_source_for<Timer, Unit> {
-    using type = ClockSource1024;
+    // clang-format off
+    using type = cond<ClockSourceNoPrescalling,
+        cond<ClockSource8,
+            cond<ClockSource64,
+                cond<ClockSource256,
+                    cond<ClockSource1024, void>>>>>;
+    // clang-format on
 };
 
 template <is_avr_timer Timer, time_unit Unit> using clock_source_for_t = clock_source_for<Timer, Unit>::type;
