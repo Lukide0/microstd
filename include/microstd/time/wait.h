@@ -2,6 +2,8 @@
 #define MICROSTD_TIME_WAIT_H
 
 #include "microstd/concepts.h"
+#include "microstd/mcu/reg.h"
+#include "microstd/time/timer.h"
 #include "microstd/time/timer/avr.h"
 #include "microstd/time/timer/avr/timer.h"
 #include "microstd/time/unit.h"
@@ -182,6 +184,74 @@ void wait_until(callable<bool> auto condition) {
  */
 void wait_while(callable<bool> auto condition) {
     while (condition()) { }
+}
+
+/**
+ * @brief Busy-wait until a bit is low/high.
+ *
+ * The wait ends either when the bin is in desired state or
+ * the timeout expires.
+ *
+ * @tparam WaitForLow Desired bin state
+ * @tparam Bit Bit
+ * @tparam Timer Timer
+ * @tparam Timeout Time unit for the timeout
+ * @return true if the bit is in desired state before the timeout, false otherwise
+ */
+template <bool WaitForLow, mcu::is_any_register_bit Bit, avr::is_avr_timer Timer, time_unit Timeout>
+bool wait_for_bit() {
+    using register_t = typename Bit::register_t;
+    using timer_t    = CountTimer<Timer>;
+    using source_t   = avr::clock_source_for_t<Timer, Timeout>;
+
+    timer_t::init();
+    timer_t::template start<source_t, Timeout>();
+
+    do {
+        const auto value = register_t::read() & Bit::bit;
+        if constexpr (WaitForLow) {
+            if (value == 0) {
+                timer_t::stop();
+                return true;
+            }
+        } else {
+            if (value != 0) {
+                timer_t::stop();
+                return true;
+            }
+        }
+
+    } while (!timer_t::flag());
+
+    return false;
+}
+
+/**
+ * @brief Busy-wait until a bit is high.
+ *
+ * The wait ends either when the bin is high or the timeout expires.
+ *
+ * @tparam Bit Bit
+ * @tparam Timer Timer
+ * @tparam Timeout Time unit for the timeout
+ * @return true if the bit is high before the timeout, false otherwise
+ */
+template <mcu::is_any_register_bit Bit, avr::is_avr_timer Timer, time_unit Timeout> static bool wait_for_bit_on() {
+    return wait_for_bit<false, Bit, Timer, Timeout>();
+}
+
+/**
+ * @brief Busy-wait until a bit is low.
+ *
+ * The wait ends either when the bin is low or the timeout expires.
+ *
+ * @tparam Bit Bit
+ * @tparam Timer Timer
+ * @tparam Timeout Time unit for the timeout
+ * @return true if the bit is low before the timeout, false otherwise
+ */
+template <mcu::is_any_register_bit Bit, avr::is_avr_timer Timer, time_unit Timeout> static bool wait_for_bit_off() {
+    return wait_for_bit<true, Bit, Timer, Timeout>();
 }
 
 }
