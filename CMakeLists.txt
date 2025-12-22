@@ -26,11 +26,6 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-string(TOUPPER "${CMAKE_BUILD_TYPE}" MICROSTD_BUILD_TYPE)
-if (MICROSTD_BUILD_TYPE STREQUAL "DEBUG")
-    target_compile_options(${PROJECT_NAME} INTERFACE -fconcepts-diagnostics-depth=2)
-endif()
-
 # -----------------------------------------------------------------------------
 
 add_subdirectory(include/microstd)
